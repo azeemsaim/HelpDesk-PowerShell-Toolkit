@@ -1,6 +1,8 @@
 # Help Desk PowerShell Toolkit
 
-Read-only diagnostics for service desk and desktop support. Use the cross-platform PowerShell connectivity check and Bash storage and process checks to collect evidence before changing a system. Windows endpoint, event, software and printer commands are lab examples with mocked provider coverage. The Active Directory command is isolated as an experimental lab module.
+[![Toolkit tests on main](https://github.com/azeemsaim/HelpDesk-PowerShell-Toolkit/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/azeemsaim/HelpDesk-PowerShell-Toolkit/actions/workflows/tests.yml?query=branch%3Amain)
+
+Read-only diagnostics for service desk and desktop support. Use the cross-platform PowerShell connectivity check and Bash storage and process checks to collect evidence before changing a system. Hosted Windows smoke tests cover endpoint health, the System event log and software inventory. Printer provider coverage uses mocks. The Active Directory command is isolated as an experimental lab module.
 
 [Walk through a fictional support ticket](docs/support-scenarios.md) · [See example output](examples/fictional-output.json) · [Run the tests](#tests)
 
@@ -63,7 +65,11 @@ Invoke-Pester -Path ./tests -CI -Output Detailed
 )
 ```
 
-On 6 December 2026, Pester 5.7.1 passed on macOS 14.5 (PowerShell 7.4.4) and Ubuntu 22.04 (PowerShell 7.4.6), covering real IPv4 and IPv6 loopback, fallback and mocked Windows and directory providers. Bash passed on macOS 14.5 and Ubuntu 24.04.5 with native `df` and `ps` and synthetic failures. On macOS, synthetic APFS cases exercised volume selection and a separate native check confirmed the default, System and Data labels. Example capacity figures are fictional. The GitHub Actions definition includes Pester on Windows, Linux and macOS, a separate Windows smoke step and a Linux/macOS Bash matrix. Hosted CI and native Windows and AD lab execution remain pending.
+On 6 December 2026, Pester 5.7.1 passed on macOS 14.5 (PowerShell 7.4.4) and Ubuntu 22.04 (PowerShell 7.4.6), covering real IPv4 and IPv6 loopback, fallback and mocked Windows and directory providers. Bash passed on macOS 14.5 and Ubuntu 24.04.5 with native `df` and `ps` and synthetic failures. On macOS, synthetic APFS cases exercised volume selection and a separate native check confirmed the default, System and Data labels. Example capacity figures are fictional.
+
+GitHub Actions passed all five jobs on 6 December 2026. Pester ran on Windows, Ubuntu and macOS, and the Bash suite ran on Ubuntu and macOS. The Windows runner recorded **38 Pester tests passed, zero failures and zero skips**. Its separate native smoke step passed for CIM endpoint health, the System event log and uninstall registry inventory. [Hosted workflow run](https://github.com/azeemsaim/HelpDesk-PowerShell-Toolkit/actions/runs/47563168216) · [Windows job and smoke step](https://github.com/azeemsaim/HelpDesk-PowerShell-Toolkit/actions/runs/47563168216/job/145808861753)
+
+Native printer validation and an authorised Active Directory lab run remain outstanding. The printer provider tests use mocks. Active Directory remains experimental with mock-only coverage. Microsoft 365 checks cover transport reachability without a tenant session.
 
 These AI-assisted examples are for portfolio and lab use. The existing [MIT licence](LICENSE) retains its attribution.
 

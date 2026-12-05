@@ -1,0 +1,43 @@
+name: Toolkit tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pester:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install Pester and run tests
+        shell: pwsh
+        run: |
+          Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser -Force -ErrorAction Stop
+          Import-Module Pester -RequiredVersion 5.7.1 -ErrorAction Stop
+          Invoke-Pester -Path ./tests -CI -Output Detailed
+      - name: Windows provider smoke
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tests/windows-provider-smoke.ps1
+  bash:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Validate Bash syntax and run regression tests
+        shell: bash
+        run: |
+          for script in bash/*.sh tests/bash/*.sh; do bash -n "$script"; done
+          bash tests/bash/test-diagnostics.sh

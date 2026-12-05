@@ -1,58 +1,70 @@
-# HelpDesk-PowerShell-Toolkit
-Essential PowerShell scripts for IT Support and Help Desk automation.
+# Help Desk PowerShell Toolkit
 
-# 🛠️ Help Desk PowerShell Toolkit
+Read-only diagnostics for service desk and desktop support. Use the cross-platform PowerShell connectivity check and Bash storage and process checks to collect evidence before changing a system. Windows endpoint, event, software and printer commands are lab examples with mocked provider coverage. The Active Directory command is isolated as an experimental lab module.
 
-A collection of real-world PowerShell scripts to automate common IT Support and Help Desk tasks. These scripts demonstrate practical troubleshooting and automation skills for entry-level IT support roles.
+[Walk through a fictional support ticket](docs/support-scenarios.md) · [See example output](examples/fictional-output.json) · [Run the tests](#tests)
 
----
+## Quick start
 
-## 📌 Key Features
+Run from the repository root. Import the module in PowerShell 7.4 or newer and point it at a service you are authorised to troubleshoot.
 
-- 🔐 Reset Active Directory user passwords  
-- 🧑‍💻 Enable/Disable user accounts  
-- 💾 Check disk space remotely  
-- 🖨️ Get printer status  
-- 📦 List installed software  
-- 📂 Backup user profiles  
-- 🔎 Search event logs by keyword  
+```powershell
+Import-Module ./HelpDeskToolkit.psd1
+Test-SupportConnectivity -Target localhost -Port 443
+Test-M365SupportConnectivity -Scenario SignIn
+```
 
----
+A hostname can resolve while TCP fails. Use the port of a known listener for a success check. Direct TCP results show reachability from the test device. Proxy-only access, TLS and service health are separate checks.
 
-## 🎯 Use Cases
+```bash
+bash bash/check-disk.sh 85
+bash bash/check-disk.sh 85 "$HOME"
+bash bash/check-process.sh "$$"
+```
 
-These scripts simulate tasks you'd perform in a typical IT support environment. Perfect for practice labs, resume projects, or internal automation tools.
+On a modern macOS startup volume group the default checks the Data volume. An explicit `/` request reports the System volume and labels it separately. To check the Data volume directly, pass `/System/Volumes/Data`. Use the affected path when investigating an external volume or a particular job. The report shows available KiB and the percentage for the selected filesystem.
 
----
+## Commands
 
-## 📂 Project Structure (Coming Soon)
+| Command | Support decision |
+| --- | --- |
+| `Test-SupportConnectivity` | Separate resolver status from TCP reachability to a single authorised hostname or IP and a single port. Check the socket reason and number of attempts before escalating. |
+| `Test-M365SupportConnectivity` | Check direct DNS and TCP 443 for sign-in and, optionally, Outlook on the web. Investigate proxy policy, service health or identity separately. |
+| `bash/check-disk.sh` | Check space for the filesystem containing an absolute path, using a configurable 1–100% used-space threshold. |
+| `bash/check-process.sh` | Check whether a known local PID is visible, stopped, defunct or waiting on I/O, without collecting its arguments. |
+| `Get-EndpointHealth` | On a Windows lab machine, compare OS build, uptime, available memory and fixed-drive headroom with the incident. |
+| `Get-WindowsEventSummary` | On Windows, group bounded System or Application events by severity, provider and ID. First and last seen UTC refer to events within the sample. |
+| `Get-SupportSoftwareInventory` | Inspect a combined inventory of machine entries and the caller's current-user entries. Elevation as a different user changes the current-user view. A provider error stops the inventory. Portable and Store apps may be absent. |
+| `Get-PrinterDiagnostics` | Distinguish a stopped Windows spooler, an empty queue and unreadable job counts. Review a reported queue or spooler state in the context of the incident. |
 
----
+## Behaviour and limits
 
-## ✅ What You’ll Learn
+- Network inputs accept DNS hostnames, four-part decimal IPv4 and unscoped IPv6 literals. Brackets, ports appended to hostnames, ambiguous numeric spellings and scoped IPv6 are rejected. Use `-Port` for the service port.
+- DNS has its own caller timeout. TCP tries up to eight distinct resolved addresses, trying the first address of the other family next when present. Each connection has its own timeout budget. The default TCP wait can therefore reach 20 seconds for eight failed attempts. `TCPReason` reports socket failures or incomplete coverage when the limit is reached. `-IncludeAddresses` is for an authorised ticket where the IPs are needed.
+- Bash exits `0` for a below-threshold filesystem or a visible process (including an I/O-wait notice), `1` for a capacity warning or unavailable/stopped/defunct PID, and `2` for an input or inspection error. A visible PID is a point-in-time result. Check quotas, inodes and read-only mounts separately when writes fail.
+- The event summary omits message bodies and indicates when the cap is reached. Reports may still identify addresses, software, providers and printers. Use fictional examples when sharing evidence.
 
-- PowerShell scripting fundamentals  
-- Active Directory automation  
-- Real-world troubleshooting scenarios  
-- Script structure, comments, and error handling
+## Experimental Active Directory lab
 
----
+`experimental/ActiveDirectoryLab.psm1` requires an explicit import. It reads four state flags from one synthetic account in an authorised isolated AD lab with RSAT. Validation uses mocks only. The confirmation switch records the caller's assertion of authority. See the [lab scenario](docs/support-scenarios.md#an-authorised-lab-account-cannot-sign-in).
 
-## 📌 Upcoming Scripts (To Be Added)
+## Tests
 
-- Clear DNS Cache  
-- Map network drives  
-- Monitor CPU usage  
-- Remotely log off users  
+```powershell
+Install-Module Pester -RequiredVersion 5.7.1 -Scope CurrentUser
+Import-Module Pester -RequiredVersion 5.7.1
+Invoke-Pester -Path ./tests -CI -Output Detailed
+```
 
----
+```bash
+(
+  for script in bash/*.sh tests/bash/*.sh; do bash -n "$script" || exit; done
+  bash tests/bash/test-diagnostics.sh
+)
+```
 
-## 🧠 Notes
+On 6 December 2026, Pester 5.7.1 passed on macOS 14.5 (PowerShell 7.4.4) and Ubuntu 22.04 (PowerShell 7.4.6), covering real IPv4 and IPv6 loopback, fallback and mocked Windows and directory providers. Bash passed on macOS 14.5 and Ubuntu 24.04.5 with native `df` and `ps` and synthetic failures. On macOS, synthetic APFS cases exercised volume selection and a separate native check confirmed the default, System and Data labels. Example capacity figures are fictional. The GitHub Actions definition includes Pester on Windows, Linux and macOS, a separate Windows smoke step and a Linux/macOS Bash matrix. Hosted CI and native Windows and AD lab execution remain pending.
 
-Scripts will be added one-by-one and documented clearly. You're encouraged to fork this repo and practice these tasks in your own lab environment (VM or Windows Sandbox).
+These AI-assisted examples are for portfolio and lab use. The existing [MIT licence](LICENSE) retains its attribution.
 
----
-
-## 📜 License
-
-MIT License — free to use, improve, and share.
+[Apple APFS volume groups](https://support.apple.com/en-ie/guide/disk-utility/dskua9e6a110/mac) · [Microsoft 365 endpoints](https://learn.microsoft.com/en-us/microsoft-365/enterprise/urls-and-ip-address-ranges)

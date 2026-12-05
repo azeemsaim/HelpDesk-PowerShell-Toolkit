@@ -1,0 +1,113 @@
+{
+  "data": "Fictional examples for documentation",
+  "endpoint": {
+    "OS": "Windows 11",
+    "Build": "26100",
+    "UptimeHours": 46.2,
+    "FreeMemoryMiB": 5120,
+    "FixedDrives": [
+      {
+        "Drive": "C:",
+        "FreePercent": 9.8,
+        "LowSpace": true,
+        "CapacityGiB": 256,
+        "FreeGiB": 25.09
+      }
+    ],
+    "TotalMemoryMiB": 16384
+  },
+  "connectivity": {
+    "Target": "support.example.test",
+    "Port": 443,
+    "DNS": "Resolved",
+    "TCP": "Failed",
+    "Addresses": [
+      "192.0.2.10"
+    ],
+    "TCPReason": "ConnectionRefused",
+    "TCPAttempts": 1
+  },
+  "windowsEvents": {
+    "Log": "System",
+    "SampleCount": 3,
+    "LimitReached": false,
+    "Groups": [
+      {
+        "Provider": "Lab-Print",
+        "EventId": 210,
+        "Level": 2,
+        "Count": 3,
+        "FirstSeenUtc": "2026-01-01T01:05:00Z",
+        "LastSeenUtc": "2026-01-01T01:10:00Z"
+      }
+    ],
+    "LookbackHours": 4,
+    "SampleLimit": 80
+  },
+  "software": [
+    {
+      "DisplayName": "Example PDF Reader",
+      "DisplayVersion": "2.1",
+      "Publisher": "Example"
+    }
+  ],
+  "printer": {
+    "Spooler": "Running",
+    "Queues": [
+      {
+        "Queue": "Lab printer",
+        "Status": "Error",
+        "JobCount": 2,
+        "JobCountStatus": "Read"
+      }
+    ]
+  },
+  "m365": [
+    {
+      "Target": "login.microsoftonline.com",
+      "Port": 443,
+      "DNS": "Resolved",
+      "TCP": "Connected",
+      "TCPReason": null,
+      "TCPAttempts": 1
+    },
+    {
+      "Target": "outlook.office.com",
+      "Port": 443,
+      "DNS": "Resolved",
+      "TCP": "Failed",
+      "TCPReason": "ConnectionRefused",
+      "TCPAttempts": 2
+    }
+  ],
+  "bash": {
+    "disk": {
+      "exit": 1,
+      "output": "WARNING: Filesystem usage 90% meets or exceeds threshold 85%."
+    },
+    "process": {
+      "exit": 1,
+      "output": "WARNING: PID 4321 is stopped."
+    },
+    "macOSStorage": [
+      {
+        "volume": "macOS System volume",
+        "usedPercent": 67,
+        "availableKiB": 5242880,
+        "scope": "System only"
+      },
+      {
+        "volume": "macOS Data volume",
+        "usedPercent": 95,
+        "availableKiB": 5242880,
+        "scope": "Writable data"
+      }
+    ]
+  },
+  "experimentalAd": {
+    "Enabled": true,
+    "LockedOut": true,
+    "PasswordExpired": false,
+    "AccountExpired": false
+  }
+}

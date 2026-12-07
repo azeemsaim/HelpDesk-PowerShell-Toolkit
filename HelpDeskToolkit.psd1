@@ -1,6 +1,6 @@
 @{
     RootModule = 'HelpDeskToolkit.psm1'
-    ModuleVersion = '0.1.0'
+    ModuleVersion = '0.2.0'
     PowerShellVersion = '7.4'
     FunctionsToExport = @(
         'Get-EndpointHealth'
@@ -9,6 +9,10 @@
         'Get-SupportSoftwareInventory'
         'Get-PrinterDiagnostics'
         'Test-M365SupportConnectivity'
+        'ConvertFrom-DsregcmdStatus'
+        'Get-DeviceJoinDiagnostics'
+        'Get-BitLockerSummary'
+        'Get-PendingRebootStatus'
     )
     CmdletsToExport = @()
     VariablesToExport = @()

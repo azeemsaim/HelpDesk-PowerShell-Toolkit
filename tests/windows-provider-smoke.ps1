@@ -13,4 +13,11 @@ if ($events.Log -ne 'System' -or $events.SampleCount -gt 10) {
     throw 'System event query returned an invalid summary.'
 }
 Get-SupportSoftwareInventory | Out-Null
-'Native Windows smoke passed: CIM endpoint health, System event log and uninstall registry.'
+$join = Get-DeviceJoinDiagnostics
+if ($join.JoinType -notin 'EntraJoined', 'HybridEntraJoined', 'DomainJoinedOnly', 'WorkplaceRegistered', 'NotJoined') {
+    throw 'dsregcmd output could not be classified.'
+}
+$reboot = Get-PendingRebootStatus
+if ($reboot.RebootPending -isnot [bool]) { throw 'Pending reboot status was not a boolean.' }
+"Native Windows smoke passed: CIM endpoint health, System event log, uninstall registry, dsregcmd ($($join.JoinType)) and pending reboot signals."
+

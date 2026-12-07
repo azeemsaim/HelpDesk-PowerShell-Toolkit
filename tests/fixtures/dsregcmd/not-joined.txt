@@ -1,0 +1,6 @@
+| Device State |
+             AzureAdJoined : NO
+          EnterpriseJoined : NO
+              DomainJoined : NO
+| User State |
+           WorkplaceJoined : NO

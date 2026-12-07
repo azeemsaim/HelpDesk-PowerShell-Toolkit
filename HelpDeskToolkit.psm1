@@ -276,5 +276,159 @@ function Test-M365SupportConnectivity {
     }
 }
 
+function ConvertFrom-DsregcmdStatus {
+    [CmdletBinding()]
+    param([Parameter(Mandatory, ValueFromPipeline)][AllowEmptyString()][string[]]$InputObject)
+
+    begin { $lines = [System.Collections.Generic.List[string]]::new() }
+    process { foreach ($chunk in $InputObject) { $lines.AddRange([string[]]($chunk -split '\r?\n')) } }
+    end {
+        # Only state fields are kept. Device, tenant and certificate identifiers are
+        # deliberately never read so the report is safe to paste into a ticket.
+        $wanted = 'AzureAdJoined', 'EnterpriseJoined', 'DomainJoined', 'WorkplaceJoined',
+            'DeviceAuthStatus', 'AzureAdPrt', 'NgcSet', 'MdmUrl'
+        $fields = @{}
+        foreach ($line in $lines) {
+            if ($line -match '^\s*([A-Za-z][A-Za-z0-9]*)\s+:\s?(.*)$' -and $Matches[1] -in $wanted -and
+                -not $fields.ContainsKey($Matches[1])) {
+                $fields[$Matches[1]] = $Matches[2].Trim()
+            }
+        }
+        if (-not $fields.ContainsKey('AzureAdJoined') -or -not $fields.ContainsKey('DomainJoined')) {
+            throw 'Input does not look like dsregcmd /status output (Device State fields missing).'
+        }
+        function Get-Flag([string]$Name) {
+            if (-not $fields.ContainsKey($Name)) { return $null }
+            switch ($fields[$Name]) { 'YES' { $true } 'NO' { $false } default { $null } }
+        }
+        $entra = Get-Flag 'AzureAdJoined'
+        $domain = Get-Flag 'DomainJoined'
+        $workplace = Get-Flag 'WorkplaceJoined'
+        $prt = Get-Flag 'AzureAdPrt'
+        $mdm = if ($fields.ContainsKey('MdmUrl')) { [bool]$fields['MdmUrl'] } else { $null }
+        $auth = if ($fields.ContainsKey('DeviceAuthStatus')) { ($fields['DeviceAuthStatus'] -split '[.\s]', 2)[0] } else { $null }
+
+        $joinType = if ($entra -and $domain) { 'HybridEntraJoined' }
+            elseif ($entra) { 'EntraJoined' }
+            elseif ($domain) { 'DomainJoinedOnly' }
+            elseif ($workplace) { 'WorkplaceRegistered' }
+            else { 'NotJoined' }
+
+        $findings = [System.Collections.Generic.List[string]]::new()
+        switch ($joinType) {
+            'NotJoined' { $findings.Add('Device is not joined or registered. Confirm the expected provisioning path (Autopilot, manual Entra join or domain join) before troubleshooting sign-in.') }
+            'DomainJoinedOnly' { $findings.Add('Domain joined but not Entra joined. If hybrid join is expected, check device sync scope, the service connection point and the Automatic-Device-Join scheduled task.') }
+        }
+        if ($null -ne $auth -and $auth -ne 'SUCCESS') {
+            $findings.Add('Device authentication did not succeed. The device object may be disabled or deleted in Entra ID; escalate to the identity team rather than re-joining.')
+        }
+        if ($entra -and $prt -eq $false) {
+            $findings.Add('No Primary Refresh Token for this user session. Expect SSO prompts and device-based Conditional Access failures. Confirm a work account sign-in and reachability of login.microsoftonline.com.')
+        }
+        if ($entra -and $mdm -eq $false) {
+            $findings.Add('No MDM enrolment URL. The device may not be enrolled in Intune; check the MDM user scope, licence and enrolment restrictions.')
+        }
+        if ($entra -and $null -eq $prt) {
+            $findings.Add('SSO State was not present. Run dsregcmd /status in the affected user''s session, not as SYSTEM or another admin.')
+        }
+
+        [pscustomobject]@{
+            JoinType = $joinType
+            EntraJoined = $entra
+            DomainJoined = $domain
+            WorkplaceRegistered = $workplace
+            DeviceAuthStatus = $auth
+            PrimaryRefreshToken = $prt
+            WindowsHelloProvisioned = Get-Flag 'NgcSet'
+            MdmEnrollmentUrlPresent = $mdm
+            Findings = @($findings)
+        }
+    }
+}
+
+function Read-DsregcmdStatus {
+    $output = & dsregcmd.exe /status 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "dsregcmd exited with code $LASTEXITCODE." }
+    $output -join "`n"
+}
+
+function Get-DeviceJoinDiagnostics {
+    [CmdletBinding()]
+    param()
+
+    Assert-Windows
+    Read-DsregcmdStatus | ConvertFrom-DsregcmdStatus
+}
+
+function Read-BitLockerVolumes {
+    Get-BitLockerVolume -ErrorAction Stop
+}
+
+function Get-BitLockerSummary {
+    [CmdletBinding()]
+    param()
+
+    Assert-Windows
+    @(Read-BitLockerVolumes) | ForEach-Object {
+        # Only protector types are reported. Recovery passwords and key IDs are never read into the output.
+        $types = @($_.KeyProtector | ForEach-Object { [string]$_.KeyProtectorType } | Sort-Object -Unique)
+        $isOs = [string]$_.VolumeType -eq 'OperatingSystem'
+        $protection = [string]$_.ProtectionStatus
+        $volumeStatus = [string]$_.VolumeStatus
+        $findings = [System.Collections.Generic.List[string]]::new()
+        if ($protection -eq 'Off' -and $volumeStatus -eq 'FullyEncrypted') {
+            $findings.Add('Encrypted but protection is suspended (common after firmware or BIOS updates). Confirm the change window, then resume protection through the approved process.')
+        } elseif ($protection -eq 'Off' -and $isOs) {
+            $findings.Add('Operating system volume is not protected. Check the device compliance policy and encryption deployment status.')
+        }
+        if ($volumeStatus -match 'InProgress') {
+            $findings.Add('Encryption or decryption is in progress; keep the device powered and re-check before escalating.')
+        }
+        if ($isOs -and $protection -eq 'On' -and $types -notcontains 'RecoveryPassword') {
+            $findings.Add('No recovery password protector. Recovery key escrow cannot be confirmed; check the escrow record before the user needs it.')
+        }
+        if ($isOs -and $protection -eq 'On' -and -not ($types -match '^Tpm')) {
+            $findings.Add('No TPM-based protector on the OS volume; unexpected for a managed laptop. Check the TPM state and policy.')
+        }
+        [pscustomobject]@{
+            MountPoint = $_.MountPoint
+            VolumeType = [string]$_.VolumeType
+            ProtectionStatus = $protection
+            VolumeStatus = $volumeStatus
+            EncryptionPercentage = $_.EncryptionPercentage
+            KeyProtectorTypes = $types
+            Findings = @($findings)
+        }
+    }
+}
+
+function Test-SupportRegistryKey {
+    param([string]$Path)
+    Test-Path -LiteralPath $Path
+}
+
+function Read-SupportRegistryValue {
+    param([string]$Path, [string]$Name)
+    $item = Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction SilentlyContinue
+    if ($null -ne $item) { $item.$Name }
+}
+
+function Get-PendingRebootStatus {
+    [CmdletBinding()]
+    param()
+
+    Assert-Windows
+    $signals = [ordered]@{
+        ComponentServicing = Test-SupportRegistryKey 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
+        WindowsUpdate = Test-SupportRegistryKey 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+        PendingFileRename = [bool]@(@(Read-SupportRegistryValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' 'PendingFileRenameOperations') | Where-Object { $_ }).Count
+    }
+    [pscustomobject]@{
+        RebootPending = [bool]($signals.Values -contains $true)
+        Signals = @($signals.Keys | Where-Object { $signals[$_] })
+    }
+}
+
 Export-ModuleMember -Function Get-EndpointHealth, Test-SupportConnectivity, Get-WindowsEventSummary,
-    Get-SupportSoftwareInventory, Get-PrinterDiagnostics, Test-M365SupportConnectivity
+    Get-SupportSoftwareInventory, Get-PrinterDiagnostics, Test-M365SupportConnectivity,
+    ConvertFrom-DsregcmdStatus, Get-DeviceJoinDiagnostics, Get-BitLockerSummary, Get-PendingRebootStatus

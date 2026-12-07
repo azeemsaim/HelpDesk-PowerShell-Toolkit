@@ -1,0 +1,10 @@
+| Device State |
+             AzureAdJoined : YES
+          EnterpriseJoined : NO
+              DomainJoined : NO
+| Device Details |
+          DeviceAuthStatus : FAILED. Device is either disabled or deleted
+| Tenant Details |
+                    MdmUrl : 
+| SSO State |
+                AzureAdPrt : NO

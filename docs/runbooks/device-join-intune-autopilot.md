@@ -17,7 +17,7 @@ Evidence: `ConvertFrom-DsregcmdStatus` is tested with five fictional `dsregcmd` 
 
 1. **Registration.** Is the device's hardware hash registered in Autopilot and assigned a profile? Without that, it goes through the normal consumer setup.
 2. **Join.** After setup, is the device actually Entra-joined or hybrid-joined?
-3. **Enrolment.** Is the device enrolled in Intune (MDM URL present) and checking in?
+3. **Enrolment.** Is the device enrolled in Intune and checking in? Confirm in *Access work or school* or on the Intune device record. `dsregcmd`'s `MdmUrl` shows that automatic enrolment is configured, not that enrolment succeeded.
 4. **Compliance.** Which compliance setting failed: encryption, OS version, firewall, Defender?
 
 ## 4. Commands and tools
@@ -39,7 +39,9 @@ Reference admin steps: **Intune admin centre → Devices → Windows → Enrollm
 | --- | --- |
 | `NotJoined` | Setup completed without joining. The device was not registered for Autopilot or the user chose a personal setup. |
 | `DomainJoinedOnly` | Hybrid join is incomplete. Device sync to Entra and the *Automatic-Device-Join* scheduled task are the usual suspects; a sync cycle can take time. |
-| `EntraJoined` with `MdmEnrollmentUrlPresent: False` | Joined but not enrolled. Check the MDM user scope and licence. |
+| `EntraJoined` with `MdmUrlPresent: False` | Automatic MDM enrolment doesn't appear to be configured for this user (MDM user scope, licence). Confirm actual enrolment on the Intune device record. |
+| `OnPremisesDrsJoined` | Registered with an on-premises Device Registration Service (AD FS), not Entra ID. Escalate to the identity team. |
+| `Unknown` / `Unsupported` | Flags the tool doesn't recognise (for example localised output) or an unsupported combination. Read the raw `dsregcmd /status` output. |
 | `DeviceAuthStatus: FAILED` | The device object was disabled or deleted in Entra. Escalate; do not re-join without approval. |
 | `Signals: WindowsUpdate` | A restart is needed before compliance re-evaluates. |
 

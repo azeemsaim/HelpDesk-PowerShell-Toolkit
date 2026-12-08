@@ -303,12 +303,25 @@ function ConvertFrom-DsregcmdStatus {
         }
         $entra = Get-Flag 'AzureAdJoined'
         $domain = Get-Flag 'DomainJoined'
+        $enterprise = Get-Flag 'EnterpriseJoined'
         $workplace = Get-Flag 'WorkplaceJoined'
         $prt = Get-Flag 'AzureAdPrt'
+        $prtPresent = $fields.ContainsKey('AzureAdPrt')
         $mdm = if ($fields.ContainsKey('MdmUrl')) { [bool]$fields['MdmUrl'] } else { $null }
-        $auth = if ($fields.ContainsKey('DeviceAuthStatus')) { ($fields['DeviceAuthStatus'] -split '[.\s]', 2)[0] } else { $null }
+        # Only known status words are copied; anything else becomes 'Unrecognised' so free text
+        # from the tool can never flow into the report.
+        $auth = if (-not $fields.ContainsKey('DeviceAuthStatus')) { $null }
+            elseif ($fields['DeviceAuthStatus'] -match '^SUCCESS\b') { 'SUCCESS' }
+            elseif ($fields['DeviceAuthStatus'] -match '^FAILED\b') { 'FAILED' }
+            else { 'Unrecognised' }
 
-        $joinType = if ($entra -and $domain) { 'HybridEntraJoined' }
+        $unknownFlags = @('AzureAdJoined', 'DomainJoined', 'EnterpriseJoined', 'WorkplaceJoined' | Where-Object {
+            $fields.ContainsKey($_) -and $fields[$_] -notin 'YES', 'NO'
+        })
+        $joinType = if ($unknownFlags.Count) { 'Unknown' }
+            elseif ($enterprise -and $entra) { 'Unsupported' }
+            elseif ($enterprise) { 'OnPremisesDrsJoined' }
+            elseif ($entra -and $domain) { 'HybridEntraJoined' }
             elseif ($entra) { 'EntraJoined' }
             elseif ($domain) { 'DomainJoinedOnly' }
             elseif ($workplace) { 'WorkplaceRegistered' }
@@ -316,31 +329,38 @@ function ConvertFrom-DsregcmdStatus {
 
         $findings = [System.Collections.Generic.List[string]]::new()
         switch ($joinType) {
+            'Unknown' { $findings.Add("Unrecognised value for $($unknownFlags -join ', '). The output may be localised or from an unsupported Windows build; read the raw output instead of relying on this summary.") }
+            'Unsupported' { $findings.Add('EnterpriseJoined and AzureAdJoined are both YES, which this tool does not interpret. Escalate with the raw output.') }
+            'OnPremisesDrsJoined' { $findings.Add('EnterpriseJoined is YES: the device is registered with an on-premises Device Registration Service (AD FS), not Entra ID. The Entra SSO and Intune checks here do not apply; escalate to the identity team.') }
             'NotJoined' { $findings.Add('Device is not joined or registered. Confirm the expected provisioning path (Autopilot, manual Entra join or domain join) before troubleshooting sign-in.') }
             'DomainJoinedOnly' { $findings.Add('Domain joined but not Entra joined. If hybrid join is expected, check device sync scope, the service connection point and the Automatic-Device-Join scheduled task.') }
         }
-        if ($null -ne $auth -and $auth -ne 'SUCCESS') {
-            $findings.Add('Device authentication did not succeed. The device object may be disabled or deleted in Entra ID; escalate to the identity team rather than re-joining.')
+        if ($auth -eq 'FAILED') {
+            $findings.Add('Device authentication failed. The device object may be disabled or deleted in Entra ID; escalate to the identity team rather than re-joining.')
+        } elseif ($auth -eq 'Unrecognised') {
+            $findings.Add('DeviceAuthStatus has an unrecognised value; review the raw output.')
         }
-        if ($entra -and $prt -eq $false) {
-            $findings.Add('No Primary Refresh Token for this user session. Expect SSO prompts and device-based Conditional Access failures. Confirm a work account sign-in and reachability of login.microsoftonline.com.')
-        }
-        if ($entra -and $mdm -eq $false) {
-            $findings.Add('No MDM enrolment URL. The device may not be enrolled in Intune; check the MDM user scope, licence and enrolment restrictions.')
-        }
-        if ($entra -and $null -eq $prt) {
-            $findings.Add('SSO State was not present. Run dsregcmd /status in the affected user''s session, not as SYSTEM or another admin.')
+        if ($joinType -in 'EntraJoined', 'HybridEntraJoined') {
+            if ($prt -eq $false) {
+                $findings.Add('No Primary Refresh Token for this user session. Expect SSO prompts and device-based Conditional Access failures. Confirm a work account sign-in and reachability of login.microsoftonline.com.')
+            } elseif (-not $prtPresent) {
+                $findings.Add('SSO State was not present. Run dsregcmd /status in the affected user''s session, not as SYSTEM or another admin.')
+            }
+            if ($mdm -eq $false) {
+                $findings.Add('MdmUrl is empty, so automatic MDM enrolment does not appear to be configured for this user. MdmUrl does not prove enrolment either way; confirm in Settings > Accounts > Access work or school, or on the Intune device record.')
+            }
         }
 
         [pscustomobject]@{
             JoinType = $joinType
             EntraJoined = $entra
             DomainJoined = $domain
+            EnterpriseJoined = $enterprise
             WorkplaceRegistered = $workplace
             DeviceAuthStatus = $auth
             PrimaryRefreshToken = $prt
             WindowsHelloProvisioned = Get-Flag 'NgcSet'
-            MdmEnrollmentUrlPresent = $mdm
+            MdmUrlPresent = $mdm
             Findings = @($findings)
         }
     }
@@ -371,24 +391,35 @@ function Get-BitLockerSummary {
     Assert-Windows
     @(Read-BitLockerVolumes) | ForEach-Object {
         # Only protector types are reported. Recovery passwords and key IDs are never read into the output.
-        $types = @($_.KeyProtector | ForEach-Object { [string]$_.KeyProtectorType } | Sort-Object -Unique)
+        # KeyProtector can be null (for example on a volume that is not encrypted), so filter nulls first.
+        $types = @(@($_.KeyProtector) | Where-Object { $null -ne $_ } |
+            ForEach-Object { [string]$_.KeyProtectorType } | Sort-Object -Unique)
         $isOs = [string]$_.VolumeType -eq 'OperatingSystem'
         $protection = [string]$_.ProtectionStatus
         $volumeStatus = [string]$_.VolumeStatus
         $findings = [System.Collections.Generic.List[string]]::new()
-        if ($protection -eq 'Off' -and $volumeStatus -eq 'FullyEncrypted') {
-            $findings.Add('Encrypted but protection is suspended (common after firmware or BIOS updates). Confirm the change window, then resume protection through the approved process.')
-        } elseif ($protection -eq 'Off' -and $isOs) {
-            $findings.Add('Operating system volume is not protected. Check the device compliance policy and encryption deployment status.')
+        # Encryption state (VolumeStatus) and protection state (ProtectionStatus) are separate:
+        # a fully encrypted volume with protection Off has its key stored in the clear (suspended).
+        switch -Regex ($volumeStatus) {
+            '^FullyEncrypted$' {
+                if ($protection -eq 'Off') {
+                    $findings.Add('Fully encrypted but protection is Off (suspended): the key is available in the clear until protection resumes. Common after firmware or BIOS updates; confirm the change window, then resume through the approved process.')
+                } elseif ($protection -eq 'Unknown') {
+                    $findings.Add('Protection status is Unknown, which usually means the volume is locked. Unlock it before drawing conclusions.')
+                }
+            }
+            '^EncryptionInProgress$' { $findings.Add('Encryption is in progress; protection may not be On until it completes. Keep the device powered and re-check.') }
+            '^DecryptionInProgress$' { $findings.Add('Decryption is in progress. Confirm this was an approved change; managed devices are not normally decrypted.') }
+            '^FullyDecrypted$' { if ($isOs) { $findings.Add('Operating system volume is not encrypted. Check the device compliance policy and encryption deployment status.') } }
+            '^(Encryption|Decryption)Paused$' { $findings.Add("$volumeStatus. Encryption state is changing but paused; find out why before escalating.") }
         }
-        if ($volumeStatus -match 'InProgress') {
-            $findings.Add('Encryption or decryption is in progress; keep the device powered and re-check before escalating.')
-        }
-        if ($isOs -and $protection -eq 'On' -and $types -notcontains 'RecoveryPassword') {
-            $findings.Add('No recovery password protector. Recovery key escrow cannot be confirmed; check the escrow record before the user needs it.')
-        }
-        if ($isOs -and $protection -eq 'On' -and -not ($types -match '^Tpm')) {
-            $findings.Add('No TPM-based protector on the OS volume; unexpected for a managed laptop. Check the TPM state and policy.')
+        if ($isOs -and $volumeStatus -eq 'FullyEncrypted' -and $protection -eq 'On') {
+            if ($types -notcontains 'RecoveryPassword') {
+                $findings.Add('No recovery password protector. Recovery key escrow cannot be confirmed; check the escrow record before the user needs it.')
+            }
+            if (-not ($types -match '^Tpm')) {
+                $findings.Add('No TPM-based protector on the OS volume; unexpected for a managed laptop. Check the TPM state and policy.')
+            }
         }
         [pscustomobject]@{
             MountPoint = $_.MountPoint

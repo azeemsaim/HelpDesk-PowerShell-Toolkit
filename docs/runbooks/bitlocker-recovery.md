@@ -32,10 +32,13 @@ Reference: the recovery key is retrieved from **Entra admin centre â†’ Devices â
 
 | Output | Meaning |
 | --- | --- |
-| `ProtectionStatus: Off`, `VolumeStatus: FullyEncrypted` | Protection is suspended. It is encrypted but the key is in the clear until protection resumes. Confirm why. |
+| `ProtectionStatus: Off`, `VolumeStatus: FullyEncrypted` | Protection is suspended. The data is encrypted but the key is in the clear until protection resumes. Confirm why. |
+| `ProtectionStatus: Unknown` | Usually means the volume is locked. Unlock it before interpreting anything else. |
+| `FullyDecrypted` on the OS volume | Not encrypted at all. This is a compliance problem, not a suspension. |
 | No `RecoveryPassword` in `KeyProtectorTypes` | There is no recovery password protector, so escrow cannot be assumed. Fix this before the next incident. |
 | No `Tpm*` protector on the OS volume | The device is not using the TPM. That is unusual for managed laptops and should be raised with the endpoint team. |
-| `EncryptionInProgress` | Normal after enrolment. Keep the device on power. |
+| `EncryptionInProgress` | Normal after enrolment. Protection may stay Off until it completes, so keep the device on power. |
+| `DecryptionInProgress` | Someone is decrypting the volume. Confirm that was an approved change. |
 
 ## 6. Safe remediation
 

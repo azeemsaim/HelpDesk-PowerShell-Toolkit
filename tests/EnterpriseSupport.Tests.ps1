@@ -9,7 +9,7 @@ Describe 'dsregcmd /status parsing' {
         $r = Read-Fixture 'hybrid-no-prt.txt' | ConvertFrom-DsregcmdStatus
         $r.JoinType | Should -Be 'HybridEntraJoined'
         $r.PrimaryRefreshToken | Should -BeFalse
-        $r.MdmEnrollmentUrlPresent | Should -BeTrue
+        $r.MdmUrlPresent | Should -BeTrue
         $r.DeviceAuthStatus | Should -Be 'SUCCESS'
         $r.Findings.Count | Should -Be 1
         $r.Findings[0] | Should -BeLike '*Primary Refresh Token*'
@@ -31,7 +31,7 @@ Describe 'dsregcmd /status parsing' {
     It 'surfaces failed device authentication and a missing MDM enrolment together' {
         $r = Read-Fixture 'entra-unenrolled-auth-failed.txt' | ConvertFrom-DsregcmdStatus
         $r.DeviceAuthStatus | Should -Be 'FAILED'
-        $r.MdmEnrollmentUrlPresent | Should -BeFalse
+        $r.MdmUrlPresent | Should -BeFalse
         ($r.Findings -join ' ') | Should -BeLike '*disabled or deleted*'
         ($r.Findings -join ' ') | Should -BeLike '*Intune*'
         ($r.Findings -join ' ') | Should -BeLike '*Primary Refresh Token*'
@@ -69,7 +69,44 @@ Describe 'dsregcmd /status parsing' {
 
     It 'treats unexpected flag values as unknown rather than false' {
         $text = (Read-Fixture 'entra-healthy.txt') -replace 'AzureAdPrt : YES', 'AzureAdPrt : MAYBE'
-        ($text | ConvertFrom-DsregcmdStatus).PrimaryRefreshToken | Should -BeNullOrEmpty
+        $r = $text | ConvertFrom-DsregcmdStatus
+        $r.PrimaryRefreshToken | Should -BeNullOrEmpty
+        $r.Findings.Count | Should -Be 0   # present but unrecognised is not the same as 'run in the user session'
+    }
+
+    It 'classifies EnterpriseJoined as on-premises DRS rather than not joined' {
+        $text = (Read-Fixture 'not-joined.txt') -replace 'EnterpriseJoined : NO', 'EnterpriseJoined : YES'
+        $r = $text | ConvertFrom-DsregcmdStatus
+        $r.JoinType | Should -Be 'OnPremisesDrsJoined'
+        $r.EnterpriseJoined | Should -BeTrue
+        $r.Findings[0] | Should -BeLike '*on-premises Device Registration Service*'
+    }
+
+    It 'refuses to interpret an unsupported EnterpriseJoined plus AzureAdJoined combination' {
+        $text = (Read-Fixture 'entra-healthy.txt') -replace 'EnterpriseJoined : NO', 'EnterpriseJoined : YES'
+        $r = $text | ConvertFrom-DsregcmdStatus
+        $r.JoinType | Should -Be 'Unsupported'
+        ($r.Findings -join ' ') | Should -Not -BeLike '*Primary Refresh Token*'
+    }
+
+    It 'reports Unknown for localised or unexpected join flags instead of NotJoined' {
+        $text = (Read-Fixture 'entra-healthy.txt') -replace 'AzureAdJoined : YES', 'AzureAdJoined : JA'
+        $r = $text | ConvertFrom-DsregcmdStatus
+        $r.JoinType | Should -Be 'Unknown'
+        $r.Findings.Count | Should -Be 1
+        $r.Findings[0] | Should -BeLike '*AzureAdJoined*raw output*'
+    }
+
+    It 'bounds DeviceAuthStatus to known values and never copies free text' {
+        $text = (Read-Fixture 'entra-healthy.txt') -replace 'DeviceAuthStatus : SUCCESS', 'DeviceAuthStatus : PENDING contact admin@example.test'
+        $r = $text | ConvertFrom-DsregcmdStatus
+        $r.DeviceAuthStatus | Should -Be 'Unrecognised'
+        ($r | ConvertTo-Json -Depth 3) | Should -Not -Match 'admin@example'
+    }
+
+    It 'does not treat MdmUrl as proof of enrolment' {
+        $r = Read-Fixture 'entra-unenrolled-auth-failed.txt' | ConvertFrom-DsregcmdStatus
+        ($r.Findings -join ' ') | Should -BeLike '*does not prove enrolment*'
     }
 }
 
@@ -113,7 +150,7 @@ Describe 'BitLocker summary' {
         }
         $r = @(Get-BitLockerSummary)
         $r[0].Findings[0] | Should -BeLike '*suspended*'
-        $r[1].Findings[0] | Should -BeLike '*not protected*'
+        $r[1].Findings[0] | Should -BeLike '*not encrypted*'
     }
 
     It 'flags missing recovery escrow and TPM protectors on a protected OS volume' {
@@ -134,6 +171,29 @@ Describe 'BitLocker summary' {
         $r = Get-BitLockerSummary
         $r.Findings.Count | Should -Be 1
         $r.Findings[0] | Should -BeLike '*in progress*'
+    }
+
+    It 'handles a null KeyProtector collection without failing under StrictMode' {
+        Mock Read-BitLockerVolumes -ModuleName HelpDeskToolkit {
+            [pscustomobject]@{ MountPoint = 'E:'; VolumeType = 'Data'; ProtectionStatus = 'Off'; VolumeStatus = 'FullyDecrypted'; EncryptionPercentage = 0; KeyProtector = $null }
+        }
+        $r = Get-BitLockerSummary
+        $r.KeyProtectorTypes.Count | Should -Be 0
+        $r.Findings.Count | Should -Be 0
+    }
+
+    It 'separates encryption progress from protection status' {
+        Mock Read-BitLockerVolumes -ModuleName HelpDeskToolkit {
+            [pscustomobject]@{ MountPoint = 'C:'; VolumeType = 'OperatingSystem'; ProtectionStatus = 'Off'; VolumeStatus = 'EncryptionInProgress'; EncryptionPercentage = 30; KeyProtector = @([pscustomobject]@{ KeyProtectorType = 'Tpm' }) }
+            [pscustomobject]@{ MountPoint = 'C:'; VolumeType = 'OperatingSystem'; ProtectionStatus = 'Off'; VolumeStatus = 'DecryptionInProgress'; EncryptionPercentage = 60; KeyProtector = @() }
+            [pscustomobject]@{ MountPoint = 'C:'; VolumeType = 'OperatingSystem'; ProtectionStatus = 'Unknown'; VolumeStatus = 'FullyEncrypted'; EncryptionPercentage = 100; KeyProtector = @() }
+        }
+        $r = @(Get-BitLockerSummary)
+        $r[0].Findings.Count | Should -Be 1
+        $r[0].Findings[0] | Should -BeLike '*Encryption is in progress*'
+        $r[1].Findings[0] | Should -BeLike '*Decryption is in progress*'
+        $r[2].Findings.Count | Should -Be 1
+        $r[2].Findings[0] | Should -BeLike '*locked*'
     }
 
     It 'propagates provider errors such as a non-elevated session' {

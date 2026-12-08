@@ -37,12 +37,13 @@ Admin side (reference): **Entra admin centre → Users → Sign-in logs**. Filte
 | Evidence | Likely meaning |
 | --- | --- |
 | `AADSTS50126` | Invalid username or password. |
-| `AADSTS50053` | Account locked (often Entra smart lockout after repeated bad passwords). See [account lockout](account-lockout.md). |
-| `AADSTS50076` / `AADSTS50079` | MFA is required, or the user must register a method. |
+| `AADSTS50053` | Sign-in blocked: the account is locked by smart lockout after repeated bad passwords, or the attempt came from an IP address flagged as malicious. See [account lockout](account-lockout.md). |
+| `AADSTS50076` | MFA is required for this sign-in (for example by Conditional Access or location) and wasn't completed. |
+| `AADSTS50079` | The user must register MFA or other security information before continuing. |
 | `AADSTS53003` | Blocked by a Conditional Access policy. The CA tab shows which policy and which condition failed. |
 | `AADSTS53000` | Device is not compliant or not managed as required. |
 | `PrimaryRefreshToken: False` on an Entra-joined device | SSO cannot work, so apps prompt repeatedly and device-based CA can fail. |
-| No sign-in log entry at all | The request never reached Entra: check network, proxy, time sync or the wrong account being used. |
+| No sign-in log entry | Check the **non-interactive** sign-ins tab too, and allow a few minutes for the log to update. If there's still nothing, the request may not have reached Entra, so check the network, proxy and time sync, and whether the user is signing in with a different account. |
 
 ## 6. Safe remediation
 

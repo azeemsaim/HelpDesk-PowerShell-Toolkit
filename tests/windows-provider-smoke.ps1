@@ -14,7 +14,7 @@ if ($events.Log -ne 'System' -or $events.SampleCount -gt 10) {
 }
 Get-SupportSoftwareInventory | Out-Null
 $join = Get-DeviceJoinDiagnostics
-if ($join.JoinType -notin 'EntraJoined', 'HybridEntraJoined', 'DomainJoinedOnly', 'WorkplaceRegistered', 'NotJoined') {
+if ($join.JoinType -notin 'EntraJoined', 'HybridEntraJoined', 'DomainJoinedOnly', 'OnPremisesDrsJoined', 'WorkplaceRegistered', 'NotJoined', 'Unknown', 'Unsupported') {
     throw 'dsregcmd output could not be classified.'
 }
 $reboot = Get-PendingRebootStatus

@@ -43,6 +43,7 @@ Reference admin steps: **Intune admin centre → Devices → Windows → Enrollm
 | `OnPremisesDrsJoined` | Registered with an on-premises Device Registration Service (AD FS), not Entra ID. Escalate to the identity team. |
 | `Unknown` / `Unsupported` | Flags the tool doesn't recognise (for example localised output) or an unsupported combination. Read the raw `dsregcmd /status` output. |
 | `DeviceAuthStatus: FAILED` | The device object was disabled or deleted in Entra. Escalate; do not re-join without approval. |
+| `DeviceAuthStatus: ERROR` | The check couldn't run (often no connectivity to Entra ID). It says nothing about the device object. Re-run when online, then escalate with the raw output if it persists. |
 | `Signals: WindowsUpdate` | A restart is needed before compliance re-evaluates. |
 
 ## 6. Safe remediation

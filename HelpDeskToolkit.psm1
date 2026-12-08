@@ -313,6 +313,7 @@ function ConvertFrom-DsregcmdStatus {
         $auth = if (-not $fields.ContainsKey('DeviceAuthStatus')) { $null }
             elseif ($fields['DeviceAuthStatus'] -match '^SUCCESS\b') { 'SUCCESS' }
             elseif ($fields['DeviceAuthStatus'] -match '^FAILED\b') { 'FAILED' }
+            elseif ($fields['DeviceAuthStatus'] -match '^ERROR\b') { 'ERROR' }
             else { 'Unrecognised' }
 
         $unknownFlags = @('AzureAdJoined', 'DomainJoined', 'EnterpriseJoined', 'WorkplaceJoined' | Where-Object {
@@ -337,6 +338,8 @@ function ConvertFrom-DsregcmdStatus {
         }
         if ($auth -eq 'FAILED') {
             $findings.Add('Device authentication failed. The device object may be disabled or deleted in Entra ID; escalate to the identity team rather than re-joining.')
+        } elseif ($auth -eq 'ERROR') {
+            $findings.Add('The device authentication check could not be completed (ERROR). This says nothing about the device object; re-run dsregcmd /status when the device can reach Entra ID, and escalate with the raw output if it persists.')
         } elseif ($auth -eq 'Unrecognised') {
             $findings.Add('DeviceAuthStatus has an unrecognised value; review the raw output.')
         }
@@ -399,11 +402,12 @@ function Get-BitLockerSummary {
         $volumeStatus = [string]$_.VolumeStatus
         $findings = [System.Collections.Generic.List[string]]::new()
         # Encryption state (VolumeStatus) and protection state (ProtectionStatus) are separate:
-        # a fully encrypted volume with protection Off has its key stored in the clear (suspended).
+        # a fully encrypted volume with protection Off has its key stored in the clear. Suspension is
+        # the common cause, but this data alone cannot establish it.
         switch -Regex ($volumeStatus) {
             '^FullyEncrypted$' {
                 if ($protection -eq 'Off') {
-                    $findings.Add('Fully encrypted but protection is Off (suspended): the key is available in the clear until protection resumes. Common after firmware or BIOS updates; confirm the change window, then resume through the approved process.')
+                    $findings.Add('Fully encrypted but protection is Off: the key is available in the clear, so the data is not protected at rest. Protection may be suspended (common during firmware or BIOS updates); confirm the cause and change window, then restore protection through the approved process.')
                 } elseif ($protection -eq 'Unknown') {
                     $findings.Add('Protection status is Unknown, which usually means the volume is locked. Unlock it before drawing conclusions.')
                 }

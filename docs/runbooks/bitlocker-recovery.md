@@ -32,7 +32,7 @@ Reference: the recovery key is retrieved from **Entra admin centre â†’ Devices â
 
 | Output | Meaning |
 | --- | --- |
-| `ProtectionStatus: Off`, `VolumeStatus: FullyEncrypted` | Protection is suspended. The data is encrypted but the key is in the clear until protection resumes. Confirm why. |
+| `ProtectionStatus: Off`, `VolumeStatus: FullyEncrypted` | The data is encrypted but the key is in the clear, so it isn't protected. Suspension (for example during a firmware update) is the usual cause but isn't confirmed by this output. Find out why. |
 | `ProtectionStatus: Unknown` | Usually means the volume is locked. Unlock it before interpreting anything else. |
 | `FullyDecrypted` on the OS volume | Not encrypted at all. This is a compliance problem, not a suspension. |
 | No `RecoveryPassword` in `KeyProtectorTypes` | There is no recovery password protector, so escrow cannot be assumed. Fix this before the next incident. |

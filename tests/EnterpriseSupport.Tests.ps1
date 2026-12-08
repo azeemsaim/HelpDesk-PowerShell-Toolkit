@@ -104,6 +104,14 @@ Describe 'dsregcmd /status parsing' {
         ($r | ConvertTo-Json -Depth 3) | Should -Not -Match 'admin@example'
     }
 
+    It 'reports DeviceAuthStatus ERROR as a check that could not run, not as FAILED' {
+        $text = (Read-Fixture 'entra-healthy.txt') -replace 'DeviceAuthStatus : SUCCESS', 'DeviceAuthStatus : ERROR. Device authentication test could not be performed'
+        $r = $text | ConvertFrom-DsregcmdStatus
+        $r.DeviceAuthStatus | Should -Be 'ERROR'
+        ($r.Findings -join ' ') | Should -BeLike '*could not be completed*'
+        ($r.Findings -join ' ') | Should -Not -BeLike '*disabled or deleted*'
+    }
+
     It 'does not treat MdmUrl as proof of enrolment' {
         $r = Read-Fixture 'entra-unenrolled-auth-failed.txt' | ConvertFrom-DsregcmdStatus
         ($r.Findings -join ' ') | Should -BeLike '*does not prove enrolment*'
@@ -149,7 +157,9 @@ Describe 'BitLocker summary' {
             [pscustomobject]@{ MountPoint = 'C:'; VolumeType = 'OperatingSystem'; ProtectionStatus = 'Off'; VolumeStatus = 'FullyDecrypted'; EncryptionPercentage = 0; KeyProtector = @() }
         }
         $r = @(Get-BitLockerSummary)
-        $r[0].Findings[0] | Should -BeLike '*suspended*'
+        $r[0].Findings[0] | Should -BeLike '*protection is Off*'
+        $r[0].Findings[0] | Should -BeLike '*may be suspended*'
+        $r[0].Findings[0] | Should -Not -BeLike '*(suspended)*'
         $r[1].Findings[0] | Should -BeLike '*not encrypted*'
     }
 

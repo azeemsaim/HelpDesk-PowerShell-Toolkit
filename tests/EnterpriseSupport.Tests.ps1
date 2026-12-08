@@ -112,6 +112,14 @@ Describe 'dsregcmd /status parsing' {
         ($r.Findings -join ' ') | Should -Not -BeLike '*disabled or deleted*'
     }
 
+    It 'reports documented DeviceAuthStatus FAILED. ERROR as a check that could not run' {
+        $text = (Read-Fixture 'entra-healthy.txt') -replace 'DeviceAuthStatus : SUCCESS', 'DeviceAuthStatus : FAILED. ERROR'
+        $r = $text | ConvertFrom-DsregcmdStatus
+        $r.DeviceAuthStatus | Should -Be 'ERROR'
+        ($r.Findings -join ' ') | Should -BeLike '*could not be completed*'
+        ($r.Findings -join ' ') | Should -Not -BeLike '*disabled or deleted*'
+    }
+
     It 'does not treat MdmUrl as proof of enrolment' {
         $r = Read-Fixture 'entra-unenrolled-auth-failed.txt' | ConvertFrom-DsregcmdStatus
         ($r.Findings -join ' ') | Should -BeLike '*does not prove enrolment*'

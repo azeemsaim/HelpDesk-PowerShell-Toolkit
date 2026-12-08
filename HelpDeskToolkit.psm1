@@ -312,8 +312,8 @@ function ConvertFrom-DsregcmdStatus {
         # from the tool can never flow into the report.
         $auth = if (-not $fields.ContainsKey('DeviceAuthStatus')) { $null }
             elseif ($fields['DeviceAuthStatus'] -match '^SUCCESS\b') { 'SUCCESS' }
+            elseif ($fields['DeviceAuthStatus'] -eq 'FAILED. ERROR' -or $fields['DeviceAuthStatus'] -match '^ERROR\b') { 'ERROR' }
             elseif ($fields['DeviceAuthStatus'] -match '^FAILED\b') { 'FAILED' }
-            elseif ($fields['DeviceAuthStatus'] -match '^ERROR\b') { 'ERROR' }
             else { 'Unrecognised' }
 
         $unknownFlags = @('AzureAdJoined', 'DomainJoined', 'EnterpriseJoined', 'WorkplaceJoined' | Where-Object {

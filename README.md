@@ -79,6 +79,6 @@ GitHub Actions passed all five jobs on 6 December 2026. Pester ran on Windows, U
 
 Native printer validation, BitLocker on an encrypted device and an authorised Active Directory lab run remain outstanding. The printer and BitLocker provider tests use mocks. Active Directory remains experimental with mock-only coverage. Microsoft 365 checks cover transport reachability without a tenant session.
 
-These AI-assisted examples are for portfolio and lab use. The existing [MIT licence](LICENSE) retains its attribution.
+AI engineering agents wrote and tested this code: Codex for version 0.1, and Claude Code for version 0.2, which Codex reviewed independently. I set the requirements and boundaries, reviewed the evidence and findings, and approved the release. The examples are for portfolio and lab use. The existing [MIT licence](LICENSE) retains its attribution.
 
 [Apple APFS volume groups](https://support.apple.com/en-ie/guide/disk-utility/dskua9e6a110/mac) · [Microsoft 365 endpoints](https://learn.microsoft.com/en-us/microsoft-365/enterprise/urls-and-ip-address-ranges)
